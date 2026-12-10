@@ -2,6 +2,29 @@
 
 ## Getting and Building the Code
 
+### Maya 2027.3 and Unreal Engine 5.9 on Windows
+
+With the checkout under `Engine/Restricted/NotForLicensees` in a UE 5.9 source tree, run the following commands from the engine root in PowerShell. Set `MAYA_WIN_DIR_2027` to a Maya 2027 SDK directory containing `include/maya` and `lib/OpenMaya.lib`. A Maya 2027.3 installation containing these files also works.
+
+```powershell
+$env:MAYA_WIN_DIR_2027 = 'C:\Program Files\Autodesk\Maya2027'
+.\Engine\Build\BatchFiles\Build.bat MayaUnrealLiveLinkPlugin2027 Win64 Development
+$plugin = '.\Engine\Restricted\NotForLicensees\Plugins\Runtime\MayaLiveLink\MayaLiveLink.uplugin'
+.\Engine\Build\BatchFiles\RunUAT.bat BuildPlugin "-Plugin=$((Resolve-Path $plugin).Path)" "-Package=$PWD\MayaLiveLinkPackage" -HostPlatforms=Win64 -NoTargetPlatforms
+```
+
+Copy the packaged Unreal plug-in to the project's `Plugins/MayaLiveLink` directory. Copy the generated `MayaUnrealLiveLinkPlugin_5_9.mll` from `Engine/Restricted/NotForLicensees/Binaries/Win64/Maya/2027` to `Engine/Binaries/Win64/Maya/2027` in the UE 5.9 installation that will host the session. This relative placement lets the embedded runtime find the engine configuration and dependencies. Place the generated `MayaUnrealLiveLinkPluginUI.py`, `MayaUnrealLiveLinkPluginMenu.mel`, `scripts`, and `icons` from the Maya plug-in source directory alongside the native plug-in.
+
+Create a Maya module file under `Documents/maya/modules` with the following entries, substituting the actual installed engine path.
+
+```text
++ MAYAVERSION:2027 PLATFORM:win64 LiveLink 2.6 D:/Epic/UE_5.9/Engine/Binaries/Win64/Maya/2027
+plug-ins: .
+scripts: .
+```
+
+Load both Maya plug-ins in Plug-in Manager and open **File > Unreal Live Link**. In Unreal's **Live Link** panel, add a **Maya Live Link** source and select the Maya provider. Add a cube as a transform subject in Maya and move it to verify the connection.
+
 ### **1. Tools and System Prerequisites**
 
 Before building the project, consult the following table to ensure you use the recommended version of compiler, operating system, etc. 

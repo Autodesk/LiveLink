@@ -39,8 +39,6 @@
 #include <thread>
 #include <unordered_map>
 
-IMPLEMENT_APPLICATION(MayaUnrealLiveLinkPlugin, "MayaUnrealLiveLinkPlugin");
-
 THIRD_PARTY_INCLUDES_START
 #include <maya/MAnimMessage.h>
 #include <maya/MArgDatabase.h>
@@ -66,6 +64,10 @@ THIRD_PARTY_INCLUDES_START
 #include <maya/MPxCommand.h>
 #include <maya/MSyntax.h>
 THIRD_PARTY_INCLUDES_END
+
+#define MAYA_LIVE_LINK_MODULE_FOR_YEAR(Year) MayaUnrealLiveLinkPlugin##Year
+#define MAYA_LIVE_LINK_MODULE(Year) MAYA_LIVE_LINK_MODULE_FOR_YEAR(Year)
+IMPLEMENT_APPLICATION(MAYA_LIVE_LINK_MODULE(MAYA_APP_VERSION), "MayaUnrealLiveLinkPlugin");
 
 #define MCHECKERROR(STAT,MSG)	\
 	if (!STAT) {				\

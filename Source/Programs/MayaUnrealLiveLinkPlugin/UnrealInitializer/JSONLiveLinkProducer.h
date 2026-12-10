@@ -74,22 +74,6 @@ struct FLiveLinkLightFrameData;
 struct FLiveLinkTransformStaticData;
 struct FLiveLinkTransformFrameData;
 
-// Static Subject data that the application has told us about
-struct FTrackedStaticData
-{
-	FTrackedStaticData()
-		: SubjectName(NAME_None)
-	{}
-	FTrackedStaticData(FName InSubjectName, TWeakObjectPtr<UClass> InRoleClass, FLiveLinkStaticDataStruct InStaticData)
-		: SubjectName(InSubjectName), RoleClass(InRoleClass), StaticData(MoveTemp(InStaticData))
-	{}
-	FName SubjectName;
-	TWeakObjectPtr<UClass> RoleClass;
-	FLiveLinkStaticDataStruct StaticData;
-	bool operator==(FName InSubjectName) const { return SubjectName == InSubjectName; }
-};
-
-
 class FJSONLiveLinkProducer : public ILiveLinkProducer
 {
 public:
@@ -151,6 +135,21 @@ public:
 	virtual void EnableFileExport(bool Enable, const FString& FilePath = FString()) override final;
 
 private:
+	// Static Subject data that the application has told us about
+	struct FTrackedStaticData
+	{
+		FTrackedStaticData()
+			: SubjectName(NAME_None)
+		{}
+		FTrackedStaticData(FName InSubjectName, TWeakObjectPtr<UClass> InRoleClass, FLiveLinkStaticDataStruct InStaticData)
+			: SubjectName(InSubjectName), RoleClass(InRoleClass), StaticData(MoveTemp(InStaticData))
+		{}
+		FName SubjectName;
+		TWeakObjectPtr<UClass> RoleClass;
+		FLiveLinkStaticDataStruct StaticData;
+		bool operator==(FName InSubjectName) const { return SubjectName == InSubjectName; }
+	};
+
 	void ResetWriter();
 
 	bool SendStringBuffer();
