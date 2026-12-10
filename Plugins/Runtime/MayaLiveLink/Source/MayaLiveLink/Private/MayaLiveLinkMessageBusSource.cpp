@@ -168,7 +168,13 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 																		 const TSharedRef<IMessageContext, ESPMode::ThreadSafe>& Context,
 																		 UScriptStruct* MessageTypeInfo)
 {
-	check(MessageTypeInfo->IsChildOf(FLiveLinkBaseFrameData::StaticStruct()));
+	// The engine also receives serialized skeletal frames, which have a different wire type.
+	if (!MessageTypeInfo || (!MessageTypeInfo->IsChildOf(FMayaLiveLinkAnimSequenceFrameData::StaticStruct())
+		&& !MessageTypeInfo->IsChildOf(FMayaLiveLinkLevelSequenceFrameData::StaticStruct())))
+	{
+		FLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(SubjectName, SubjectKey, Context, MessageTypeInfo);
+		return;
+	}
 
 	FLiveLinkFrameDataStruct DataStruct(MessageTypeInfo);
 	const FLiveLinkBaseFrameData* Message = reinterpret_cast<const FLiveLinkBaseFrameData*>(Context->GetMessage());
@@ -195,7 +201,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 		DataStruct.GetBaseData()->WorldTime = Message->WorldTime.GetOffsettedTime();
 		PushClientSubjectFrameData_AnyThread(SubjectKey, MoveTemp(DataStruct));
 	}
-	else if (MessageTypeInfo->IsChildOf(FMayaLiveLinkLevelSequenceFrameData::StaticStruct()))
+	else
 	{
 		// Keep a copy of the frame data and push it on the game thread.
 		// Updating an animation sequence and looking for assets must happen on the game thread.
@@ -217,10 +223,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 		DataStruct.GetBaseData()->WorldTime = Message->WorldTime.GetOffsettedTime();
 		PushClientSubjectFrameData_AnyThread(SubjectKey, MoveTemp(DataStruct));
 	}
-	else
-	{
-		FLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(SubjectName, SubjectKey, Context, MessageTypeInfo);
-	}
+
 }
 
 void FMayaLiveLinkMessageBusSource::HandleListAssetsRequest(const FMayaLiveLinkListAssetsRequestMessage& Message,
