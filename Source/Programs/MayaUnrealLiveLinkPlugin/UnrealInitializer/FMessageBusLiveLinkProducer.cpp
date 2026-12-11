@@ -26,6 +26,39 @@
 #include "MessageEndpointBuilder.h"
 #include "MayaLiveLinkMessageInterceptor.h"
 #include "MayaLiveLinkMessages.h"
+#include "Roles/LiveLinkAnimationRole.h"
+#include "Roles/LiveLinkCameraRole.h"
+
+bool FMessageBusLiveLinkProducer::UpdateSubjectStaticData(const FName& SubjectName, TSubclassOf<ULiveLinkRole> Role, FLiveLinkStaticDataStruct&& StaticData)
+{
+	FScopeLock Lock(&DefinitionsCriticalSection);
+	const bool bPreviewRole = Role == ULiveLinkAnimationRole::StaticClass() || Role == ULiveLinkCameraRole::StaticClass();
+	FLiveLinkStaticDataStruct Definition;
+	if (bPreviewRole && StaticData.IsValid())
+	{
+		// The message-bus provider sends known definitions to new connections. Replacing an
+		// identical definition broadcasts a clear to every receiver and discards buffered poses.
+		const auto* Previous = PublishedDefinitions.Find(SubjectName);
+		if (Previous && *Previous == StaticData)
+		{
+			return true;
+		}
+		Definition.InitializeWith(StaticData);
+	}
+	if (!LiveLinkProvider->UpdateSubjectStaticData(SubjectName, Role, MoveTemp(StaticData)))
+	{
+		return false;
+	}
+	if (Definition.IsValid())
+	{
+		PublishedDefinitions.Add(SubjectName, MoveTemp(Definition));
+	}
+	else
+	{
+		PublishedDefinitions.Remove(SubjectName);
+	}
+	return true;
+}
 
 FMessageBusLiveLinkProducer::FMessageBusLiveLinkProducer(const FString& ProviderName)
 {
