@@ -79,6 +79,17 @@ class test_propTransforms(unittest.TestCase):
         
         return propNode, propRoot
         
+    def test_newSceneAfterJsonExport(self):
+        # Starting a new scene releases cached static data for every subject.
+        _, first = self.createProp()
+        self.ExportJsonData(first)
+        cmds.file(new=True, force=True)
+        self.assertNotIn(first, cmds.LiveLinkSubjectNames() or [])
+        second = cmds.polyCube(name="afterSceneReset")[0]
+        staticData, frameData = self.exportAndGetJsonData(second)
+        self.assertTrue(staticData)
+        self.assertTrue(frameData)
+
     def test_propTransfroms(self):
         log = logging.getLogger( "test_propTransfroms" )
         log.info("Started")

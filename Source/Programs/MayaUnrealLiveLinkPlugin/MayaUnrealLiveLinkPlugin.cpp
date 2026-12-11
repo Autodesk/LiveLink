@@ -39,8 +39,6 @@
 #include <thread>
 #include <unordered_map>
 
-IMPLEMENT_APPLICATION(MayaUnrealLiveLinkPlugin, "MayaUnrealLiveLinkPlugin");
-
 THIRD_PARTY_INCLUDES_START
 #include <maya/MAnimMessage.h>
 #include <maya/MArgDatabase.h>
@@ -66,6 +64,10 @@ THIRD_PARTY_INCLUDES_START
 #include <maya/MPxCommand.h>
 #include <maya/MSyntax.h>
 THIRD_PARTY_INCLUDES_END
+
+#define MAYA_LIVE_LINK_MODULE_FOR_YEAR(Year) MayaUnrealLiveLinkPlugin##Year
+#define MAYA_LIVE_LINK_MODULE(Year) MAYA_LIVE_LINK_MODULE_FOR_YEAR(Year)
+IMPLEMENT_APPLICATION(MAYA_LIVE_LINK_MODULE(MAYA_APP_VERSION), "MayaUnrealLiveLinkPlugin");
 
 #define MCHECKERROR(STAT,MSG)	\
 	if (!STAT) {				\
@@ -98,6 +100,27 @@ const char PluginAppId[] = "3726213941804942083";
 
 static const char OtherUEVersionLoadedEnvVar[] = "OtherUEVersionLoaded";
 
+static MCallbackId DeferredStreamCallback = 0;
+
+static void CancelDeferredStream()
+{
+	if (DeferredStreamCallback)
+	{
+		MMessage::removeCallback(DeferredStreamCallback);
+		DeferredStreamCallback = 0;
+	}
+}
+
+static void StreamAfterRebuild(float, float, void*)
+{
+	CancelDeferredStream();
+	auto Provider = FUnrealStreamManager::TheOne().GetLiveLinkProvider();
+	if (Provider.IsValid() && Provider->HasConnection())
+	{
+		MayaLiveLinkStreamManager::TheOne().StreamSubjects();
+	}
+}
+
 void RebuildStreamSubjects(void* ClientData)
 {
 	auto& LiveLinkStreamManager = MayaLiveLinkStreamManager::TheOne();
@@ -105,12 +128,15 @@ void RebuildStreamSubjects(void* ClientData)
 	{
 		LiveLinkStreamManager.RebuildSubjects(false, true);
 
-		// Wait a bit after rebuilding the subject data before sending the curve data to Unreal.
-		// Otherwise, Unreal will ignore it.
-		using namespace std::chrono_literals;
-		std::this_thread::sleep_for(100ms);
-
-		LiveLinkStreamManager.StreamSubjects();
+		// Allow Unreal to register the new definitions before resending curves.
+		// Maya can continue evaluating and publishing animated frames during this interval.
+		CancelDeferredStream();
+		MStatus Status;
+		DeferredStreamCallback = MTimerMessage::addTimerCallback(0.1f, StreamAfterRebuild, nullptr, &Status);
+		if (!Status)
+		{
+			LiveLinkStreamManager.StreamSubjects();
+		}
 	}
 }
 
@@ -2843,6 +2869,7 @@ MStatus initializePlugin(MObject MayaPluginObject)
 */
 MStatus uninitializePlugin(MObject MayaPluginObject)
 {
+	CancelDeferredStream();
 	DetectIdleEvent.Reset();
 
 	// Get the plugin API for the plugin object

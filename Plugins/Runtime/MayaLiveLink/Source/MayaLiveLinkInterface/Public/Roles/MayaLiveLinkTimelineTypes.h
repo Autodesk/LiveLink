@@ -190,27 +190,27 @@ struct MAYALIVELINKINTERFACE_API FMayaLiveLinkKeyFrame
 	double Value = 0.0;
 
 	UPROPERTY(EditAnywhere, Category="KeyFrame")
-	TEnumAsByte<ELiveLinkInterpMode> InterpMode;
+	TEnumAsByte<ELiveLinkInterpMode> InterpMode = LLIM_Linear;
 
 	UPROPERTY(EditAnywhere, Category="KeyFrame")
-	TEnumAsByte<ELiveLinkTangentMode> TangentMode;
+	TEnumAsByte<ELiveLinkTangentMode> TangentMode = LLTM_Auto;
 
 	UPROPERTY(EditAnywhere, Category="KeyFrame")
-	TEnumAsByte<ELiveLinkTangentWeightMode> TangentWeightMode;
+	TEnumAsByte<ELiveLinkTangentWeightMode> TangentWeightMode = LLTWM_WeightedNone;
 
 	//MFnAnimCurve::TangentType TangentTypeIn;
 	UPROPERTY(EditAnywhere, Category="KeyFrame")
-	double TangentAngleIn;
+	double TangentAngleIn = 0.0;
 
 	UPROPERTY(EditAnywhere, Category="KeyFrame")
-	double TangentWeightIn;
+	double TangentWeightIn = 0.0;
 
 	//MFnAnimCurve::TangentType TangentTypeOut;
 	UPROPERTY(EditAnywhere, Category="KeyFrame")
-	double TangentAngleOut;
+	double TangentAngleOut = 0.0;
 
 	UPROPERTY(EditAnywhere, Category="KeyFrame")
-	double TangentWeightOut;
+	double TangentWeightOut = 0.0;
 };
 
 USTRUCT(BlueprintType)

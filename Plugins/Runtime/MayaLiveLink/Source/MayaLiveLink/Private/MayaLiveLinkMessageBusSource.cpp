@@ -72,8 +72,28 @@ void FMayaLiveLinkMessageBusSource::ReceiveClient(ILiveLinkClient* InClient, FGu
 	}
 }
 
+TUniqueFunction<void()> FMayaLiveLinkMessageBusSource::MakeSessionTask(TUniqueFunction<void()> Work)
+{
+	const TWeakPtr<FMayaLiveLinkMessageBusSource> WeakSource = AsShared();
+	const uint32 Generation = SessionGeneration.Load();
+	return [WeakSource, Generation, Work = MoveTemp(Work)]() mutable
+	{
+		const auto Source = WeakSource.Pin();
+		if (Source && Source->SessionGeneration.Load() == Generation && Source->IsMessageEndpointConnected())
+		{
+			Work();
+		}
+	};
+}
+
+void FMayaLiveLinkMessageBusSource::QueueSessionTask(TUniqueFunction<void()> Work)
+{
+	AsyncTask(ENamedThreads::GameThread, MakeSessionTask(MoveTemp(Work)));
+}
+
 void FMayaLiveLinkMessageBusSource::InitializeMessageEndpoint(FMessageEndpointBuilder& EndpointBuilder)
 {
+	++SessionGeneration;
 	EndpointBuilder
 		.Handling<FMayaLiveLinkListAssetsRequestMessage>(this, &FMayaLiveLinkMessageBusSource::HandleListAssetsRequest)
 		.Handling<FMayaLiveLinkListAnimSequenceSkeletonRequestMessage>(this, &FMayaLiveLinkMessageBusSource::HandleListAnimSequenceSkeletonRequest)
@@ -113,7 +133,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushStaticData_AnyThread(FName 
 		// Creating an animation sequence and looking for assets must happen on the game thread.
 		TSharedPtr<FLiveLinkStaticDataStruct, ESPMode::ThreadSafe> StaticDataStruct = MakeShareable(new FLiveLinkStaticDataStruct(MessageTypeInfo));
 		StaticDataStruct->InitializeWith(MessageTypeInfo, Message);
-		AsyncTask(ENamedThreads::GameThread, [this, SubjectName, StaticDataStruct]()
+		QueueSessionTask([this, SubjectName, StaticDataStruct]()
 		{
 			PushStaticDataToAnimSequence(SubjectName, StaticDataStruct);
 		});
@@ -150,7 +170,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushStaticData_AnyThread(FName 
 		DummyStaticData->StartFrame = StaticData.StartFrame;
 		DummyStaticData->EndFrame = StaticData.EndFrame;
 
-		AsyncTask(ENamedThreads::GameThread, [this, SubjectName, StaticDataStruct]()
+		QueueSessionTask([this, SubjectName, StaticDataStruct]()
 		{
 			PushStaticDataToLevelSequence(SubjectName, StaticDataStruct);
 		});
@@ -168,7 +188,13 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 																		 const TSharedRef<IMessageContext, ESPMode::ThreadSafe>& Context,
 																		 UScriptStruct* MessageTypeInfo)
 {
-	check(MessageTypeInfo->IsChildOf(FLiveLinkBaseFrameData::StaticStruct()));
+	// The engine also receives serialized skeletal frames, which have a different wire type.
+	if (!MessageTypeInfo || (!MessageTypeInfo->IsChildOf(FMayaLiveLinkAnimSequenceFrameData::StaticStruct())
+		&& !MessageTypeInfo->IsChildOf(FMayaLiveLinkLevelSequenceFrameData::StaticStruct())))
+	{
+		FLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(SubjectName, SubjectKey, Context, MessageTypeInfo);
+		return;
+	}
 
 	FLiveLinkFrameDataStruct DataStruct(MessageTypeInfo);
 	const FLiveLinkBaseFrameData* Message = reinterpret_cast<const FLiveLinkBaseFrameData*>(Context->GetMessage());
@@ -185,7 +211,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 		if (auto TimelineParams = SubjectTimelineParams.Find(SubjectName))
 		{
 			TSharedPtr<FMayaLiveLinkAnimSequenceParams, ESPMode::ThreadSafe> TimelineParamsDup = MakeShareable(new FMayaLiveLinkAnimSequenceParams(*TimelineParams));
-			AsyncTask(ENamedThreads::GameThread, [this, FrameDataStruct, TimelineParamsDup]()
+			QueueSessionTask([FrameDataStruct, TimelineParamsDup]()
 			{
 				auto FrameDataPtr = FrameDataStruct.Get();
 				UMayaLiveLinkAnimSequenceHelper::PushFrameDataToAnimSequence(*FrameDataPtr->Cast<FMayaLiveLinkAnimSequenceFrameData>(),
@@ -195,7 +221,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 		DataStruct.GetBaseData()->WorldTime = Message->WorldTime.GetOffsettedTime();
 		PushClientSubjectFrameData_AnyThread(SubjectKey, MoveTemp(DataStruct));
 	}
-	else if (MessageTypeInfo->IsChildOf(FMayaLiveLinkLevelSequenceFrameData::StaticStruct()))
+	else
 	{
 		// Keep a copy of the frame data and push it on the game thread.
 		// Updating an animation sequence and looking for assets must happen on the game thread.
@@ -207,7 +233,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 		if (auto SequenceParams = SubjectLevelSequenceParams.Find(SubjectName))
 		{
 			TSharedPtr<FMayaLiveLinkLevelSequenceParams, ESPMode::ThreadSafe> SequenceParamsDup = MakeShareable(new FMayaLiveLinkLevelSequenceParams(*SequenceParams));
-			AsyncTask(ENamedThreads::GameThread, [this, FrameDataStruct, SequenceParamsDup]()
+			QueueSessionTask([FrameDataStruct, SequenceParamsDup]()
 			{
 				auto FrameDataPtr = FrameDataStruct.Get();
 				UMayaLiveLinkLevelSequenceHelper::PushFrameDataToLevelSequence(*FrameDataPtr->Cast<FMayaLiveLinkLevelSequenceFrameData>(),
@@ -217,10 +243,7 @@ void FMayaLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(FName S
 		DataStruct.GetBaseData()->WorldTime = Message->WorldTime.GetOffsettedTime();
 		PushClientSubjectFrameData_AnyThread(SubjectKey, MoveTemp(DataStruct));
 	}
-	else
-	{
-		FLiveLinkMessageBusSource::InitializeAndPushFrameData_AnyThread(SubjectName, SubjectKey, Context, MessageTypeInfo);
-	}
+
 }
 
 void FMayaLiveLinkMessageBusSource::HandleListAssetsRequest(const FMayaLiveLinkListAssetsRequestMessage& Message,
@@ -231,7 +254,7 @@ void FMayaLiveLinkMessageBusSource::HandleListAssetsRequest(const FMayaLiveLinkL
 		return;
 	}
 
-	AsyncTask(ENamedThreads::GameThread, [Message, this]()
+	QueueSessionTask([Message, this]()
 	{
 		TArray<FAssetData> OutAssetData;
 		FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
@@ -263,7 +286,7 @@ void FMayaLiveLinkMessageBusSource::HandleListAssetsRequest(const FMayaLiveLinkL
 void FMayaLiveLinkMessageBusSource::HandleListAnimSequenceSkeletonRequest(const FMayaLiveLinkListAnimSequenceSkeletonRequestMessage& Message,
 																		  const TSharedRef<IMessageContext, ESPMode::ThreadSafe>& Context)
 {
-	AsyncTask(ENamedThreads::GameThread, [Message, this]()
+	QueueSessionTask([Message, this]()
 	{
 		TArray<FAssetData> OutAssetData;
 		FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
@@ -323,7 +346,7 @@ void FMayaLiveLinkMessageBusSource::HandleListAssetsByParentClassRequest(const F
 		return;
 	}
 
-	AsyncTask(ENamedThreads::GameThread, [Message, this]()
+	QueueSessionTask([Message, this]()
 	{
 		TArray<FAssetData> OutAssetData;
 		FAssetRegistryModule& AssetRegistryModule = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry"));
@@ -413,7 +436,7 @@ void FMayaLiveLinkMessageBusSource::HandleListActorsRequest(const FMayaLiveLinkL
 		return;
 	}
 
-	AsyncTask(ENamedThreads::GameThread, [Message, this]()
+	QueueSessionTask([Message, this]()
 	{
 		// Get the list of actor of the given class
  		TArray<AActor*> OutActors;
@@ -457,7 +480,7 @@ void FMayaLiveLinkMessageBusSource::HandleListActorsRequest(const FMayaLiveLinkL
 void FMayaLiveLinkMessageBusSource::HandleTimeChangeRequest(const FMayaLiveLinkTimeChangeRequestMessage& Message,
 															const TSharedRef<IMessageContext, ESPMode::ThreadSafe>& Context)
 {
-	AsyncTask(ENamedThreads::GameThread, [Message, this]()
+	QueueSessionTask([Message, this]()
 	{
 		FMayaLiveLinkTimelineSyncModule::GetModule().SetCurrentTime(Message.Time);
 	});
@@ -495,6 +518,7 @@ void FMayaLiveLinkMessageBusSource::SendConnectMessage()
 */
 bool FMayaLiveLinkMessageBusSource::RequestSourceShutdown()
 {
+	++SessionGeneration;
 	if (IsMessageEndpointConnected())
 	{
 		SendMessage(FMessageEndpoint::MakeMessage<FMayaLiveLinkSourceShutdownMessage>());

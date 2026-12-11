@@ -59,6 +59,7 @@ public class MayaUnrealLiveLinkPlugin : ModuleRules
 		// Unreal dependency modules
 		PrivateDependencyModuleNames.AddRange(new string[]
 		{
+			"BuildSettings",
 			"Core",
 			"CoreUObject",
 			"Messaging",

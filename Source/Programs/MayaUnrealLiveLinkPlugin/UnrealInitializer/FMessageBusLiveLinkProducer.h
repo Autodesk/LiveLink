@@ -45,10 +45,7 @@ public:
 	* @return				True if the message was sent or is pending an active connection.
 	* @see					UpdateSubjectFrameData, RemoveSubject
 	*/
-	virtual bool UpdateSubjectStaticData(const FName& SubjectName, TSubclassOf<ULiveLinkRole> Role, FLiveLinkStaticDataStruct&& StaticData) override
-	{
-		return LiveLinkProvider->UpdateSubjectStaticData(SubjectName, Role, MoveTemp(StaticData));
-	}
+	virtual bool UpdateSubjectStaticData(const FName& SubjectName, TSubclassOf<ULiveLinkRole> Role, FLiveLinkStaticDataStruct&& StaticData) override;
 
 	/**
 	* Inform UE4 that a subject won't be streamed anymore.
@@ -56,6 +53,8 @@ public:
 	*/
 	virtual void RemoveSubject(const FName& SubjectName) override
 	{
+		FScopeLock Lock(&DefinitionsCriticalSection);
+		PublishedDefinitions.Remove(SubjectName);
 		LiveLinkProvider->RemoveSubject(SubjectName);
 	}
 
@@ -164,6 +163,8 @@ private:
 								const TSharedRef<class IMessageContext, ESPMode::ThreadSafe>& Context);
 
 private:
+	FCriticalSection DefinitionsCriticalSection;
+	TMap<FName, FLiveLinkStaticDataStruct> PublishedDefinitions;
 	TSharedPtr<class FMayaLiveLinkProvider> LiveLinkProvider;
 	TSharedPtr<class FMayaLiveLinkMessageInterceptor, ESPMode::ThreadSafe> Interceptor;
 };

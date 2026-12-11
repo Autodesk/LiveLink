@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.0)
 
 project(MayaLiveLink NONE) # Enable no language.
 
-set(MAYA_VERSIONS 2023 2024 2025 2026)
+set(MAYA_VERSIONS 2023 2024 2025 2026 2027)
 if(WIN32)
     set(Platform Win64)
     set(Extension .mll)
@@ -55,6 +55,12 @@ else()
     set(BuildTarget Shipping)
 endif()
 
+foreach(year ${MAYA_VERSIONS})
+    if(NOT MayaVersion AND EXISTS "$ENV{MAYA_${MayaDir}_DIR_${year}}")
+        set(MayaVersion ${year})
+    endif()
+endforeach()
+
 set(MAYA_MODULE_PATH ${CMAKE_SOURCE_DIR}/Binaries/${Platform}/Maya)
 set(CMAKE_BINARY_DIR ${MAYA_MODULE_PATH}/${MayaVersion})
 set(CMAKE_INSTALL_PREFIX ${CMAKE_BINARY_DIR})
@@ -65,9 +71,6 @@ if(NOT "${MAYA_DEVKIT_LOCATION}" STREQUAL "")
 endif()
 foreach(year ${MAYA_VERSIONS})
     message(STATUS "Using MAYA_${MayaDir}_DIR_${year}    = $ENV{MAYA_${MayaDir}_DIR_${year}}")
-    if(NOT "${MAYA_DEVKIT_LOCATION}" STREQUAL "") # Set the MayaVersion only if it was not already set. (when setting MAYA_DEVKIT_LOCATION)
-        set(MayaVersion ${year})
-    endif()
 endforeach()
 message(STATUS "Using MayaVersion          = ${MayaVersion}")
 message(STATUS "Using MAYA_MODULE_PATH     = ${MAYA_MODULE_PATH}")
@@ -82,7 +85,7 @@ foreach(year ${MAYA_VERSIONS})
         # Build Maya Plugin
         add_custom_target(
             MayaPlugin${year} ALL
-            COMMAND "${CMAKE_SOURCE_DIR}/../../Build/BatchFiles/RunUAT${ScriptExtension}" BuildGraph -Script=Engine/Restricted/NotForLicensees/Source/Programs/MayaUnrealLiveLinkPlugin/BuildMayaUnrealLiveLinkPlugin.xml -Target=\"Stage Maya Plugin Module\" -set:MayaVersion=${MayaVersion} -set:MayaPlatform=${Platform} -set:BuildTarget=${BuildTarget} -NoXGE
+            COMMAND "${CMAKE_SOURCE_DIR}/../../Build/BatchFiles/RunUAT${ScriptExtension}" BuildGraph -Script=Engine/Restricted/NotForLicensees/Source/Programs/MayaUnrealLiveLinkPlugin/BuildMayaUnrealLiveLinkPlugin.xml -Target=\"Stage Maya Plugin Module\" -set:MayaVersion=${year} -set:MayaPlatform=${Platform} -set:BuildTarget=${BuildTarget} -NoXGE
             COMMENT "Building Maya Plugin"
         )
         set(MAYA_SDK_FOUND TRUE)
