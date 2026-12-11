@@ -25,6 +25,10 @@ scripts: .
 
 Load both Maya plug-ins in Plug-in Manager and open **File > Unreal Live Link**. In Unreal's **Live Link** panel, add a **Maya Live Link** source and select the Maya provider. Add a cube as a transform subject in Maya and move it to verify the connection.
 
+Run the Maya tests with `mayapy runTests.py` from `test`. When running the tests from a separate checkout, set `UE_ENGINE_DIR` to the engine's `Engine` directory. The playback tests cover 24 fps timestamps, camera FOV and joint transforms after backward scrubbing, and a skeleton rebuilt under the same subject name.
+
+In Unreal's Session Frontend, run the `MayaLiveLink.Receiver` automation group. It exercises receiver teardown and, on UE 5.9, sends a compressed skeletal pose over the in-process message bus and checks the decoded transforms.
+
 ### **1. Tools and System Prerequisites**
 
 Before building the project, consult the following table to ensure you use the recommended version of compiler, operating system, etc. 

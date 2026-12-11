@@ -30,7 +30,7 @@
 #include "MessageEndpoint.h"
 #include "Roles/MayaLiveLinkTimelineTypes.h"
 
-class MAYALIVELINK_API FMayaLiveLinkMessageBusSource : public FLiveLinkMessageBusSource
+class MAYALIVELINK_API FMayaLiveLinkMessageBusSource : public FLiveLinkMessageBusSource, public TSharedFromThis<FMayaLiveLinkMessageBusSource>
 {
 public:
 	FMayaLiveLinkMessageBusSource(const FText& InSourceType, const FText& InSourceMachineName, const FMessageAddress& InConnectionAddress, double InMachineTimeOffset);
@@ -55,6 +55,12 @@ protected:
 													  const TSharedRef<IMessageContext, ESPMode::ThreadSafe>& Context,
 													  UScriptStruct* MessageTypeInfo) override;
 private:
+	friend class FMayaLiveLinkSessionTaskTest;
+	// Asset and timeline work can outlive the endpoint that queued it.
+	TUniqueFunction<void()> MakeSessionTask(TUniqueFunction<void()> Work);
+	void QueueSessionTask(TUniqueFunction<void()> Work);
+	TAtomic<uint32> SessionGeneration{0};
+
 	//~ Message bus message handlers
 	void HandleListAssetsRequest(const struct FMayaLiveLinkListAssetsRequestMessage& Message,
 								 const TSharedRef<IMessageContext, ESPMode::ThreadSafe>& Context);
